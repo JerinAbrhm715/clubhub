@@ -1,4 +1,4 @@
-import { Plus, CalendarDays, LogIn, LogOut } from "lucide-react";
+import { Plus, CalendarDays, LogIn, LogOut, Users } from "lucide-react";
 
 const Navbar = ({
   totalCount,
@@ -6,9 +6,13 @@ const Navbar = ({
   user,
   onOpenCreate,
   onOpenAuth,
+  onOpenUpgrade,
+  onOpenAdminUsers,
   onLogout,
 }) => {
   const canCreate = user && (user.role === "organizer" || user.role === "admin");
+  const isAdmin = user?.role === "admin";
+  const isStudent = user?.role === "student";
 
   return (
     <header className="navbar">
@@ -33,10 +37,23 @@ const Navbar = ({
             </span>
           </div>
 
+          {isAdmin && (
+            <button className="btn btn-ghost" onClick={onOpenAdminUsers}>
+              <Users size={16} />
+              Users
+            </button>
+          )}
+
           {canCreate && (
             <button className="btn btn-primary" onClick={onOpenCreate}>
               <Plus size={16} />
               New event
+            </button>
+          )}
+
+          {isStudent && (
+            <button className="btn btn-ghost btn-sm" onClick={onOpenUpgrade}>
+              Become organizer
             </button>
           )}
 

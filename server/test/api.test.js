@@ -8,6 +8,7 @@ import Registration from "../src/models/Registration.js";
 import { setMailTransporter } from "../src/services/emailService.js";
 
 const originals = {
+  userFind: User.find,
   userFindOne: User.findOne,
   userFindById: User.findById,
   userCreate: User.create,
@@ -34,6 +35,11 @@ const nextId = (prefix) => `${prefix}-${String(idSeq++).padStart(4, "0")}`;
 
 const makeUserDoc = (raw) => ({
   ...raw,
+  async save() {
+    const idx = users.findIndex((u) => u._id === this._id);
+    if (idx !== -1) users[idx] = { ...this };
+    return this;
+  },
   toPublicJSON() {
     return {
       id: this._id,
@@ -55,6 +61,20 @@ const makeEventDoc = (raw) => ({
 });
 
 const installModelStubs = () => {
+  User.find = (filter = {}) => ({
+    sort: async () =>
+      users
+        .filter((u) => {
+          if (filter.role && u.role !== filter.role) return false;
+          if (filter.$or) {
+            const pattern = new RegExp(filter.$or[0].name.$regex, "i");
+            if (!pattern.test(u.name) && !pattern.test(u.email)) return false;
+          }
+          return true;
+        })
+        .map((u) => makeUserDoc(u)),
+  });
+
   User.findOne = (query) => {
     const found = users.find((u) => u.email === query.email) || null;
     const withoutHash = found ? makeUserDoc({ ...found }) : null;
@@ -196,6 +216,7 @@ before(async () => {
 
 after(async () => {
   setMailTransporter(null);
+  User.find = originals.userFind;
   User.findOne = originals.userFindOne;
   User.findById = originals.userFindById;
   User.create = originals.userCreate;
@@ -457,4 +478,126 @@ test("registration flips full status, rolls back duplicate conflict, updates cap
     body: { studentName: "Extra", email: "extra@college.edu", department: "CSE" },
   });
   assert.equal(overbook.status, 400);
+});
+
+test("student can upgrade to organizer with valid invite code", async () => {
+  const student = await signupAndGetToken({ email: "up@college.edu" });
+  assert.equal(student.user.role, "student");
+
+  assert.equal(
+    (await api("/api/auth/upgrade", { method: "POST", body: { inviteCode: "CLUB-ORG-2026" } }))
+      .status,
+    401
+  );
+
+  const wrong = await api("/api/auth/upgrade", {
+    method: "POST",
+    token: student.token,
+    body: { inviteCode: "NOPE" },
+  });
+  assert.equal(wrong.status, 403);
+
+  const upgraded = await api("/api/auth/upgrade", {
+    method: "POST",
+    token: student.token,
+    body: { inviteCode: "CLUB-ORG-2026" },
+  });
+  assert.equal(upgraded.status, 200);
+  assert.equal(upgraded.body.data.user.role, "organizer");
+  assert.ok(upgraded.body.data.token);
+
+  const repeat = await api("/api/auth/upgrade", {
+    method: "POST",
+    token: upgraded.body.data.token,
+    body: { inviteCode: "CLUB-ORG-2026" },
+  });
+  assert.equal(repeat.status, 400);
+
+  const created = await api("/api/events", {
+    method: "POST",
+    token: upgraded.body.data.token,
+    body: {
+      title: "Upgraded Event",
+      clubName: "Maker Club",
+      category: "tech",
+      description: "Created right after upgrading.",
+      date: "2027-03-01",
+      venue: "Lab 1",
+      maxSeats: 20,
+    },
+  });
+  assert.equal(created.status, 201);
+});
+
+test("admin can list users and promote or demote between student and organizer", async () => {
+  const student = await signupAndGetToken({
+    name: "Neha",
+    email: "neha@college.edu",
+  });
+  const org = await signupAndGetToken({
+    name: "Arjun",
+    email: "arjun@college.edu",
+    inviteCode: "CLUB-ORG-2026",
+  });
+
+  const adminHash = await bcrypt.hash("AdminPass123!", 4);
+  const adminDoc = makeUserDoc({
+    _id: nextId("usr"),
+    name: "Chief Admin",
+    email: "chief@college.edu",
+    passwordHash: adminHash,
+    role: "admin",
+  });
+  users.push(adminDoc);
+  const adminLogin = await api("/api/auth/login", {
+    method: "POST",
+    body: { email: "chief@college.edu", password: "AdminPass123!" },
+  });
+  const adminToken = adminLogin.body.data.token;
+
+  assert.equal((await api("/api/users")).status, 401);
+  assert.equal((await api("/api/users", { token: student.token })).status, 403);
+  assert.equal((await api("/api/users", { token: org.token })).status, 403);
+
+  const list = await api("/api/users?search=neha", { token: adminToken });
+  assert.equal(list.status, 200);
+  assert.equal(list.body.count, 1);
+  assert.equal(list.body.data[0].passwordHash, undefined);
+
+  const promoted = await api(`/api/users/${student.user.id}/role`, {
+    method: "PATCH",
+    token: adminToken,
+    body: { role: "organizer" },
+  });
+  assert.equal(promoted.status, 200);
+  assert.equal(promoted.body.data.role, "organizer");
+
+  const demoted = await api(`/api/users/${org.user.id}/role`, {
+    method: "PATCH",
+    token: adminToken,
+    body: { role: "student" },
+  });
+  assert.equal(demoted.status, 200);
+  assert.equal(demoted.body.data.role, "student");
+
+  assert.equal(
+    (
+      await api(`/api/users/${student.user.id}/role`, {
+        method: "PATCH",
+        token: adminToken,
+        body: { role: "admin" },
+      })
+    ).status,
+    400
+  );
+  assert.equal(
+    (
+      await api(`/api/users/${adminDoc._id}/role`, {
+        method: "PATCH",
+        token: adminToken,
+        body: { role: "student" },
+      })
+    ).status,
+    400
+  );
 });

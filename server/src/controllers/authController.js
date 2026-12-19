@@ -104,3 +104,35 @@ export const getMe = (req, res) => {
     data: req.user.toPublicJSON(),
   });
 };
+
+export const upgradeToOrganizer = async (req, res, next) => {
+  try {
+    const { inviteCode } = req.body;
+
+    if (req.user.role === "organizer" || req.user.role === "admin") {
+      res.status(400);
+      throw new Error("Account already has organizer privileges");
+    }
+
+    if (!inviteCode || !String(inviteCode).trim()) {
+      res.status(400);
+      throw new Error("Organizer invite code is required");
+    }
+
+    if (!isValidInviteCode(String(inviteCode))) {
+      res.status(403);
+      throw new Error("Invalid organizer invite code");
+    }
+
+    req.user.role = "organizer";
+    await req.user.save();
+
+    const token = signToken(req.user);
+    res.status(200).json({
+      success: true,
+      data: { token, user: req.user.toPublicJSON() },
+    });
+  } catch (error) {
+    next(error);
+  }
+};

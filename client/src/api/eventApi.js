@@ -30,6 +30,11 @@ api.interceptors.request.use((config) => {
 export const registerUser = (data) => api.post("/auth/register", data);
 export const loginUser = (data) => api.post("/auth/login", data);
 export const fetchCurrentUser = () => api.get("/auth/me");
+export const upgradeToOrganizer = (inviteCode) =>
+  api.post("/auth/upgrade", { inviteCode });
+
+export const fetchUsers = (params = {}) => api.get("/users", { params });
+export const updateUserRole = (id, role) => api.patch(`/users/${id}/role`, { role });
 
 export const fetchEvents = (params = {}) => api.get("/events", { params });
 export const createEvent = (data) => api.post("/events", data);

@@ -636,3 +636,27 @@ body {
   font-size: 0.8rem;
   word-break: break-all;
 }
+
+.modal-wide {
+  max-width: 600px;
+}
+
+.users-toolbar {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.modal-inline-error {
+  margin-bottom: 12px;
+}
+
+.user-row strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.user-row-actions {
+  flex-shrink: 0;
+}

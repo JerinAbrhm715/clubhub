@@ -10,6 +10,7 @@ import {
   loginUser,
   registerUser,
   fetchCurrentUser,
+  upgradeToOrganizer,
   getStoredToken,
   setStoredToken,
 } from "../api/eventApi";
@@ -19,6 +20,8 @@ import EventCard from "../components/EventCard";
 import EventFormModal from "../components/EventFormModal";
 import RegisterModal from "../components/RegisterModal";
 import AuthModal from "../components/AuthModal";
+import UpgradeRoleModal from "../components/UpgradeRoleModal";
+import AdminUsersModal from "../components/AdminUsersModal";
 
 const canManageEvent = (event, user) => {
   if (!user) return false;
@@ -31,6 +34,8 @@ const Home = () => {
   const [user, setUser] = useState(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authNotice, setAuthNotice] = useState("");
+  const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
+  const [adminUsersOpen, setAdminUsersOpen] = useState(false);
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -74,14 +79,30 @@ const Home = () => {
     return () => clearTimeout(timer);
   }, [loadEvents]);
 
-  const requireReauth = (message) => {
+  const requireReauth = useCallback((message) => {
     setStoredToken(null);
     setUser(null);
     setShowCreate(false);
     setEditingEvent(null);
     setAttendeesEvent(null);
+    setUpgradeModalOpen(false);
+    setAdminUsersOpen(false);
     setAuthNotice(message);
     setAuthModalOpen(true);
+  }, []);
+
+  const handleUpgradeRole = async (inviteCode) => {
+    try {
+      const { data } = await upgradeToOrganizer(inviteCode);
+      setStoredToken(data.data.token);
+      setUser(data.data.user);
+    } catch (err) {
+      if (err.response?.status === 401) {
+        requireReauth("Your session expired. Sign in again to upgrade your account.");
+        return;
+      }
+      throw err;
+    }
   };
 
   const handleLogin = async (credentials) => {
@@ -104,6 +125,8 @@ const Home = () => {
     setShowCreate(false);
     setEditingEvent(null);
     setAttendeesEvent(null);
+    setUpgradeModalOpen(false);
+    setAdminUsersOpen(false);
   };
 
   const handleCreate = async (payload) => {
@@ -182,6 +205,8 @@ const Home = () => {
           setAuthNotice("");
           setAuthModalOpen(true);
         }}
+        onOpenUpgrade={() => setUpgradeModalOpen(true)}
+        onOpenAdminUsers={() => setAdminUsersOpen(true)}
         onLogout={handleLogout}
       />
 
@@ -255,6 +280,20 @@ const Home = () => {
           }}
           onLogin={handleLogin}
           onRegister={handleRegisterAccount}
+        />
+      )}
+
+      {upgradeModalOpen && (
+        <UpgradeRoleModal
+          onClose={() => setUpgradeModalOpen(false)}
+          onUpgrade={handleUpgradeRole}
+        />
+      )}
+
+      {adminUsersOpen && (
+        <AdminUsersModal
+          onClose={() => setAdminUsersOpen(false)}
+          onUnauthorized={requireReauth}
         />
       )}
 
