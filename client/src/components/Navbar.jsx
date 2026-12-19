@@ -1,6 +1,15 @@
-import { Plus, CalendarDays } from "lucide-react";
+import { Plus, CalendarDays, LogIn, LogOut } from "lucide-react";
 
-const Navbar = ({ totalCount, openCount, onOpenCreate }) => {
+const Navbar = ({
+  totalCount,
+  openCount,
+  user,
+  onOpenCreate,
+  onOpenAuth,
+  onLogout,
+}) => {
+  const canCreate = user && (user.role === "organizer" || user.role === "admin");
+
   return (
     <header className="navbar">
       <div className="navbar-inner">
@@ -23,10 +32,35 @@ const Navbar = ({ totalCount, openCount, onOpenCreate }) => {
               <strong>{openCount}</strong> Open
             </span>
           </div>
-          <button className="btn btn-primary" onClick={onOpenCreate}>
-            <Plus size={16} />
-            New Event
-          </button>
+
+          {canCreate && (
+            <button className="btn btn-primary" onClick={onOpenCreate}>
+              <Plus size={16} />
+              New event
+            </button>
+          )}
+
+          {user ? (
+            <div className="auth-user">
+              <div className="auth-user-meta">
+                <span className="auth-user-name">{user.name}</span>
+                <span className={`role-badge role-${user.role}`}>{user.role}</span>
+              </div>
+              <button
+                className="btn btn-ghost btn-sm icon-btn-sm"
+                title="Sign out"
+                aria-label="Sign out"
+                onClick={onLogout}
+              >
+                <LogOut size={15} />
+              </button>
+            </div>
+          ) : (
+            <button className="btn btn-ghost" onClick={onOpenAuth}>
+              <LogIn size={16} />
+              Sign in
+            </button>
+          )}
         </div>
       </div>
     </header>

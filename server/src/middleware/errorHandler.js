@@ -16,9 +16,18 @@ export const errorHandler = (err, req, res, next) => {
     message = Object.values(err.errors)
       .map((val) => val.message)
       .join(", ");
+  } else if (err.name === "JsonWebTokenError") {
+    statusCode = 401;
+    message = "Invalid authentication token";
+  } else if (err.name === "TokenExpiredError") {
+    statusCode = 401;
+    message = "Session expired. Please sign in again";
   } else if (err.code === 11000) {
     statusCode = 409;
-    message = "This email is already registered for the event";
+    message =
+      err.keyPattern?.eventId || (err.message && err.message.includes("eventId"))
+        ? "This email is already registered for the event"
+        : "An account with this email already exists";
   }
 
   res.status(statusCode).json({

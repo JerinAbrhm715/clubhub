@@ -50,6 +50,11 @@ const eventSchema = new mongoose.Schema(
       enum: ["open", "full", "completed"],
       default: "open",
     },
+    createdBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+    },
   },
   { timestamps: true }
 );

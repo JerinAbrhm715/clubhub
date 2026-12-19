@@ -1,5 +1,7 @@
 import Event from "../models/Event.js";
 import Registration from "../models/Registration.js";
+import { canManageEvent } from "../middleware/auth.js";
+import { sendRegistrationConfirmation } from "../services/emailService.js";
 
 export const getEvents = async (req, res, next) => {
   try {
@@ -53,9 +55,11 @@ export const createEvent = async (req, res, next) => {
     }
 
     const eventDate = new Date(date);
-    if (Number.isNaN(eventDate.getTime()) || eventDate < new Date()) {
+    const today = new Date();
+    today.setUTCHours(0, 0, 0, 0);
+    if (Number.isNaN(eventDate.getTime()) || eventDate < today) {
       res.status(400);
-      throw new Error("Event date must be a valid future date");
+      throw new Error("Event date must be today or a future date");
     }
 
     const event = await Event.create({
@@ -66,6 +70,7 @@ export const createEvent = async (req, res, next) => {
       date: eventDate,
       venue,
       maxSeats: Number(maxSeats),
+      createdBy: req.user ? req.user._id : null,
     });
 
     res.status(201).json({ success: true, data: event });
@@ -80,6 +85,11 @@ export const updateEvent = async (req, res, next) => {
     if (!event) {
       res.status(404);
       throw new Error("Event not found");
+    }
+
+    if (!canManageEvent(event, req.user)) {
+      res.status(403);
+      throw new Error("You can only edit events that you created");
     }
 
     const { title, clubName, category, description, date, venue, maxSeats, status } = req.body;
@@ -159,12 +169,18 @@ export const updateEvent = async (req, res, next) => {
 
 export const deleteEvent = async (req, res, next) => {
   try {
-    const event = await Event.findByIdAndDelete(req.params.id);
+    const event = await Event.findById(req.params.id);
     if (!event) {
       res.status(404);
       throw new Error("Event not found");
     }
 
+    if (!canManageEvent(event, req.user)) {
+      res.status(403);
+      throw new Error("You can only delete events that you created");
+    }
+
+    await Event.findByIdAndDelete(req.params.id);
     await Registration.deleteMany({ eventId: event._id });
     res.status(200).json({ success: true, message: "Event deleted successfully" });
   } catch (error) {
@@ -219,9 +235,18 @@ export const registerForEvent = async (req, res, next) => {
         await updatedEvent.save();
       }
 
+      const emailResult = await sendRegistrationConfirmation({
+        registration,
+        event: updatedEvent,
+      });
+
       res.status(201).json({
         success: true,
-        data: { registration, event: updatedEvent },
+        data: {
+          registration,
+          event: updatedEvent,
+          emailNotification: emailResult,
+        },
       });
     } catch (regError) {
       await Event.findByIdAndUpdate(event._id, {
@@ -241,6 +266,11 @@ export const getEventRegistrations = async (req, res, next) => {
     if (!event) {
       res.status(404);
       throw new Error("Event not found");
+    }
+
+    if (!canManageEvent(event, req.user)) {
+      res.status(403);
+      throw new Error("You can only view attendees for events that you created");
     }
 
     const registrations = await Registration.find({ eventId: event._id }).sort({

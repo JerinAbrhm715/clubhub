@@ -1,11 +1,35 @@
 import axios from "axios";
 
+const TOKEN_KEY = "clubhub_token";
+
+export const getStoredToken = () => localStorage.getItem(TOKEN_KEY);
+
+export const setStoredToken = (token) => {
+  if (token) {
+    localStorage.setItem(TOKEN_KEY, token);
+  } else {
+    localStorage.removeItem(TOKEN_KEY);
+  }
+};
+
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || "http://localhost:5000/api",
   headers: {
     "Content-Type": "application/json",
   },
 });
+
+api.interceptors.request.use((config) => {
+  const token = getStoredToken();
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
+export const registerUser = (data) => api.post("/auth/register", data);
+export const loginUser = (data) => api.post("/auth/login", data);
+export const fetchCurrentUser = () => api.get("/auth/me");
 
 export const fetchEvents = (params = {}) => api.get("/events", { params });
 export const createEvent = (data) => api.post("/events", data);

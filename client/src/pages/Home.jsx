@@ -7,14 +7,30 @@ import {
   deleteEvent,
   registerForEvent,
   fetchRegistrations,
+  loginUser,
+  registerUser,
+  fetchCurrentUser,
+  getStoredToken,
+  setStoredToken,
 } from "../api/eventApi";
 import Navbar from "../components/Navbar";
 import FilterBar from "../components/FilterBar";
 import EventCard from "../components/EventCard";
 import EventFormModal from "../components/EventFormModal";
 import RegisterModal from "../components/RegisterModal";
+import AuthModal from "../components/AuthModal";
+
+const canManageEvent = (event, user) => {
+  if (!user) return false;
+  if (user.role === "admin") return true;
+  if (user.role !== "organizer") return false;
+  return Boolean(event.createdBy && event.createdBy === user.id);
+};
 
 const Home = () => {
+  const [user, setUser] = useState(null);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authNotice, setAuthNotice] = useState("");
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -27,6 +43,18 @@ const Home = () => {
   const [attendeesEvent, setAttendeesEvent] = useState(null);
   const [attendees, setAttendees] = useState([]);
   const [loadingAttendees, setLoadingAttendees] = useState(false);
+
+  useEffect(() => {
+    const token = getStoredToken();
+    if (!token) return;
+
+    fetchCurrentUser()
+      .then(({ data }) => setUser(data.data))
+      .catch(() => {
+        setStoredToken(null);
+        setUser(null);
+      });
+  }, []);
 
   const loadEvents = useCallback(async () => {
     setLoading(true);
@@ -46,25 +74,82 @@ const Home = () => {
     return () => clearTimeout(timer);
   }, [loadEvents]);
 
+  const requireReauth = (message) => {
+    setStoredToken(null);
+    setUser(null);
+    setShowCreate(false);
+    setEditingEvent(null);
+    setAttendeesEvent(null);
+    setAuthNotice(message);
+    setAuthModalOpen(true);
+  };
+
+  const handleLogin = async (credentials) => {
+    const { data } = await loginUser(credentials);
+    setStoredToken(data.data.token);
+    setUser(data.data.user);
+    setAuthNotice("");
+  };
+
+  const handleRegisterAccount = async (payload) => {
+    const { data } = await registerUser(payload);
+    setStoredToken(data.data.token);
+    setUser(data.data.user);
+    setAuthNotice("");
+  };
+
+  const handleLogout = () => {
+    setStoredToken(null);
+    setUser(null);
+    setShowCreate(false);
+    setEditingEvent(null);
+    setAttendeesEvent(null);
+  };
+
   const handleCreate = async (payload) => {
-    await createEvent(payload);
-    await loadEvents();
+    try {
+      await createEvent(payload);
+      await loadEvents();
+    } catch (err) {
+      if (err.response?.status === 401) {
+        requireReauth("Your session expired. Sign in again to create an event.");
+        return;
+      }
+      throw err;
+    }
   };
 
   const handleUpdate = async (payload) => {
-    await updateEvent(editingEvent._id, payload);
-    await loadEvents();
+    try {
+      await updateEvent(editingEvent._id, payload);
+      await loadEvents();
+    } catch (err) {
+      if (err.response?.status === 401) {
+        requireReauth("Your session expired. Sign in again to edit this event.");
+        return;
+      }
+      throw err;
+    }
   };
 
   const handleRegister = async (eventId, payload) => {
-    await registerForEvent(eventId, payload);
+    const response = await registerForEvent(eventId, payload);
     await loadEvents();
+    return response;
   };
 
   const handleDelete = async (eventId) => {
     if (!window.confirm("Delete this event and all its registrations?")) return;
-    await deleteEvent(eventId);
-    await loadEvents();
+    try {
+      await deleteEvent(eventId);
+      await loadEvents();
+    } catch (err) {
+      if (err.response?.status === 401) {
+        requireReauth("Your session expired. Sign in again to delete this event.");
+        return;
+      }
+      setError(err.response?.data?.message || "Could not delete event.");
+    }
   };
 
   const handleViewAttendees = async (event) => {
@@ -73,7 +158,11 @@ const Home = () => {
     try {
       const { data } = await fetchRegistrations(event._id);
       setAttendees(data.data);
-    } catch {
+    } catch (err) {
+      if (err.response?.status === 401) {
+        requireReauth("Your session expired. Sign in again to view attendees.");
+        return;
+      }
       setAttendees([]);
     } finally {
       setLoadingAttendees(false);
@@ -87,7 +176,13 @@ const Home = () => {
       <Navbar
         totalCount={events.length}
         openCount={openCount}
+        user={user}
         onOpenCreate={() => setShowCreate(true)}
+        onOpenAuth={() => {
+          setAuthNotice("");
+          setAuthModalOpen(true);
+        }}
+        onLogout={handleLogout}
       />
 
       <main className="container">
@@ -105,13 +200,19 @@ const Home = () => {
         {loading ? (
           <div className="empty-state">Loading events...</div>
         ) : events.length === 0 ? (
-          <div className="empty-state">No events found. Create one to get started.</div>
+          <div className="empty-state">
+            No events found.
+            {user && (user.role === "organizer" || user.role === "admin")
+              ? " Create one to get started."
+              : " Try adjusting your filters."}
+          </div>
         ) : (
           <section className="events-grid">
             {events.map((event) => (
               <EventCard
                 key={event._id}
                 event={event}
+                canManage={canManageEvent(event, user)}
                 onRegister={setSelectedEvent}
                 onViewAttendees={handleViewAttendees}
                 onEdit={setEditingEvent}
@@ -135,11 +236,27 @@ const Home = () => {
         />
       )}
 
-      <RegisterModal
-        event={selectedEvent}
-        onClose={() => setSelectedEvent(null)}
-        onSubmit={handleRegister}
-      />
+      {selectedEvent && (
+        <RegisterModal
+          key={selectedEvent._id}
+          event={selectedEvent}
+          user={user}
+          onClose={() => setSelectedEvent(null)}
+          onSubmit={handleRegister}
+        />
+      )}
+
+      {authModalOpen && (
+        <AuthModal
+          notice={authNotice}
+          onClose={() => {
+            setAuthModalOpen(false);
+            setAuthNotice("");
+          }}
+          onLogin={handleLogin}
+          onRegister={handleRegisterAccount}
+        />
+      )}
 
       {attendeesEvent && (
         <div className="modal-backdrop" onClick={() => setAttendeesEvent(null)}>
@@ -149,7 +266,11 @@ const Home = () => {
                 <h2>Attendees</h2>
                 <p className="modal-sub">{attendeesEvent.title}</p>
               </div>
-              <button className="icon-btn" onClick={() => setAttendeesEvent(null)}>
+              <button
+                className="icon-btn"
+                aria-label="Close modal"
+                onClick={() => setAttendeesEvent(null)}
+              >
                 <X size={18} />
               </button>
             </div>

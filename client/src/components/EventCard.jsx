@@ -1,6 +1,13 @@
 import { Calendar, MapPin, Users, Pencil, Trash2 } from "lucide-react";
 
-const EventCard = ({ event, onRegister, onViewAttendees, onEdit, onDelete }) => {
+const EventCard = ({
+  event,
+  canManage = false,
+  onRegister,
+  onViewAttendees,
+  onEdit,
+  onDelete,
+}) => {
   const fillPercent = Math.min(100, Math.round((event.registeredCount / event.maxSeats) * 100));
   const formattedDate = new Date(event.date).toLocaleDateString("en-IN", {
     day: "numeric",
@@ -50,28 +57,32 @@ const EventCard = ({ event, onRegister, onViewAttendees, onEdit, onDelete }) => 
         >
           {registerLabel}
         </button>
-        <button className="btn btn-ghost btn-sm" onClick={() => onViewAttendees(event)}>
-          <Users size={14} />
-          Attendees
-        </button>
-        <div className="card-icon-actions">
-          <button
-            className="btn btn-ghost btn-sm icon-btn-sm"
-            title="Edit event"
-            aria-label={`Edit ${event.title}`}
-            onClick={() => onEdit(event)}
-          >
-            <Pencil size={14} />
-          </button>
-          <button
-            className="btn btn-danger-ghost btn-sm icon-btn-sm"
-            title="Delete event"
-            aria-label={`Delete ${event.title}`}
-            onClick={() => onDelete(event._id)}
-          >
-            <Trash2 size={14} />
-          </button>
-        </div>
+        {canManage && (
+          <>
+            <button className="btn btn-ghost btn-sm" onClick={() => onViewAttendees(event)}>
+              <Users size={14} />
+              Attendees
+            </button>
+            <div className="card-icon-actions">
+              <button
+                className="btn btn-ghost btn-sm icon-btn-sm"
+                title="Edit event"
+                aria-label={`Edit ${event.title}`}
+                onClick={() => onEdit(event)}
+              >
+                <Pencil size={14} />
+              </button>
+              <button
+                className="btn btn-danger-ghost btn-sm icon-btn-sm"
+                title="Delete event"
+                aria-label={`Delete ${event.title}`}
+                onClick={() => onDelete(event._id)}
+              >
+                <Trash2 size={14} />
+              </button>
+            </div>
+          </>
+        )}
       </div>
     </article>
   );
