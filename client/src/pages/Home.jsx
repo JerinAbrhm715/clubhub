@@ -1,5 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
-import { X } from "lucide-react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import {
   fetchEvents,
   createEvent,
@@ -22,6 +21,9 @@ import RegisterModal from "../components/RegisterModal";
 import AuthModal from "../components/AuthModal";
 import UpgradeRoleModal from "../components/UpgradeRoleModal";
 import AdminUsersModal from "../components/AdminUsersModal";
+import AttendeesModal from "../components/AttendeesModal";
+import ConfirmModal from "../components/ConfirmModal";
+import ToastContainer from "../components/ToastContainer";
 
 const canManageEvent = (event, user) => {
   if (!user) return false;
@@ -30,6 +32,22 @@ const canManageEvent = (event, user) => {
   return Boolean(event.createdBy && event.createdBy === user.id);
 };
 
+const EventSkeleton = () => (
+  <div className="poster-card poster-skeleton" aria-hidden="true">
+    <div className="skeleton-band" />
+    <div className="poster-body">
+      <div className="skeleton-line skeleton-short" />
+      <div className="skeleton-line skeleton-title" />
+      <div className="skeleton-line" />
+      <div className="skeleton-line skeleton-mid" />
+    </div>
+    <div className="poster-footer">
+      <div className="skeleton-line skeleton-bar" />
+      <div className="skeleton-line skeleton-btn" />
+    </div>
+  </div>
+);
+
 const Home = () => {
   const [user, setUser] = useState(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
@@ -37,6 +55,7 @@ const Home = () => {
   const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
   const [adminUsersOpen, setAdminUsersOpen] = useState(false);
   const [events, setEvents] = useState([]);
+  const [summary, setSummary] = useState({ total: 0, open: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
@@ -44,10 +63,27 @@ const Home = () => {
   const [status, setStatus] = useState("all");
   const [showCreate, setShowCreate] = useState(false);
   const [editingEvent, setEditingEvent] = useState(null);
+  const [deletingEvent, setDeletingEvent] = useState(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState(null);
   const [attendeesEvent, setAttendeesEvent] = useState(null);
   const [attendees, setAttendees] = useState([]);
   const [loadingAttendees, setLoadingAttendees] = useState(false);
+  const [toasts, setToasts] = useState([]);
+  const toastSeq = useRef(1);
+
+  const dismissToast = useCallback((id) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const pushToast = useCallback(
+    (message, type = "success") => {
+      const id = toastSeq.current++;
+      setToasts((prev) => [...prev, { id, message, type }]);
+      setTimeout(() => dismissToast(id), 4000);
+    },
+    [dismissToast]
+  );
 
   useEffect(() => {
     const token = getStoredToken();
@@ -61,18 +97,43 @@ const Home = () => {
       });
   }, []);
 
+  const loadSummary = useCallback(async () => {
+    try {
+      const { data } = await fetchEvents();
+      const all = data.data;
+      setSummary({
+        total: all.length,
+        open: all.filter((e) => e.status === "open").length,
+      });
+    } catch {
+      // Main list error banner handles connectivity issues.
+    }
+  }, []);
+
   const loadEvents = useCallback(async () => {
     setLoading(true);
     setError("");
+    const hasFilter =
+      Boolean(search.trim()) || category !== "all" || status !== "all";
+
     try {
       const { data } = await fetchEvents({ search, category, status });
-      setEvents(data.data);
+      const list = data.data;
+      setEvents(list);
+      if (!hasFilter) {
+        setSummary({
+          total: list.length,
+          open: list.filter((e) => e.status === "open").length,
+        });
+      } else {
+        loadSummary();
+      }
     } catch {
       setError("Could not load events. Make sure the backend server is running.");
     } finally {
       setLoading(false);
     }
-  }, [search, category, status]);
+  }, [search, category, status, loadSummary]);
 
   useEffect(() => {
     const timer = setTimeout(loadEvents, 200);
@@ -84,6 +145,7 @@ const Home = () => {
     setUser(null);
     setShowCreate(false);
     setEditingEvent(null);
+    setDeletingEvent(null);
     setAttendeesEvent(null);
     setUpgradeModalOpen(false);
     setAdminUsersOpen(false);
@@ -91,11 +153,28 @@ const Home = () => {
     setAuthModalOpen(true);
   }, []);
 
+  const handleLogin = async (credentials) => {
+    const { data } = await loginUser(credentials);
+    setStoredToken(data.data.token);
+    setUser(data.data.user);
+    setAuthNotice("");
+    pushToast(`Signed in as ${data.data.user.name}.`);
+  };
+
+  const handleRegisterAccount = async (payload) => {
+    const { data } = await registerUser(payload);
+    setStoredToken(data.data.token);
+    setUser(data.data.user);
+    setAuthNotice("");
+    pushToast(`Account created for ${data.data.user.name}.`);
+  };
+
   const handleUpgradeRole = async (inviteCode) => {
     try {
       const { data } = await upgradeToOrganizer(inviteCode);
       setStoredToken(data.data.token);
       setUser(data.data.user);
+      pushToast("Account upgraded to organizer.");
     } catch (err) {
       if (err.response?.status === 401) {
         requireReauth("Your session expired. Sign in again to upgrade your account.");
@@ -105,34 +184,23 @@ const Home = () => {
     }
   };
 
-  const handleLogin = async (credentials) => {
-    const { data } = await loginUser(credentials);
-    setStoredToken(data.data.token);
-    setUser(data.data.user);
-    setAuthNotice("");
-  };
-
-  const handleRegisterAccount = async (payload) => {
-    const { data } = await registerUser(payload);
-    setStoredToken(data.data.token);
-    setUser(data.data.user);
-    setAuthNotice("");
-  };
-
   const handleLogout = () => {
     setStoredToken(null);
     setUser(null);
     setShowCreate(false);
     setEditingEvent(null);
+    setDeletingEvent(null);
     setAttendeesEvent(null);
     setUpgradeModalOpen(false);
     setAdminUsersOpen(false);
+    pushToast("Signed out.");
   };
 
   const handleCreate = async (payload) => {
     try {
       await createEvent(payload);
       await loadEvents();
+      pushToast(`Published "${payload.title}".`);
     } catch (err) {
       if (err.response?.status === 401) {
         requireReauth("Your session expired. Sign in again to create an event.");
@@ -146,6 +214,7 @@ const Home = () => {
     try {
       await updateEvent(editingEvent._id, payload);
       await loadEvents();
+      pushToast(`Saved changes to "${payload.title}".`);
     } catch (err) {
       if (err.response?.status === 401) {
         requireReauth("Your session expired. Sign in again to edit this event.");
@@ -158,20 +227,28 @@ const Home = () => {
   const handleRegister = async (eventId, payload) => {
     const response = await registerForEvent(eventId, payload);
     await loadEvents();
+    pushToast("Registration confirmed.");
     return response;
   };
 
-  const handleDelete = async (eventId) => {
-    if (!window.confirm("Delete this event and all its registrations?")) return;
+  const handleConfirmDelete = async () => {
+    if (!deletingEvent) return;
+    setDeletingBusy(true);
     try {
-      await deleteEvent(eventId);
+      const title = deletingEvent.title;
+      await deleteEvent(deletingEvent._id);
+      setDeletingEvent(null);
       await loadEvents();
+      pushToast(`Deleted "${title}".`);
     } catch (err) {
       if (err.response?.status === 401) {
         requireReauth("Your session expired. Sign in again to delete this event.");
         return;
       }
-      setError(err.response?.data?.message || "Could not delete event.");
+      setDeletingEvent(null);
+      pushToast(err.response?.data?.message || "Could not delete event.", "error");
+    } finally {
+      setDeletingBusy(false);
     }
   };
 
@@ -187,18 +264,20 @@ const Home = () => {
         return;
       }
       setAttendees([]);
+      pushToast("Could not load attendees.", "error");
     } finally {
       setLoadingAttendees(false);
     }
   };
 
-  const openCount = events.filter((e) => e.status === "open").length;
+  const hasFilters = Boolean(search.trim()) || category !== "all" || status !== "all";
+  const canCreate = user && (user.role === "organizer" || user.role === "admin");
 
   return (
     <div className="app-shell">
       <Navbar
-        totalCount={events.length}
-        openCount={openCount}
+        totalCount={summary.total}
+        openCount={summary.open}
         user={user}
         onOpenCreate={() => setShowCreate(true)}
         onOpenAuth={() => {
@@ -211,6 +290,13 @@ const Home = () => {
       />
 
       <main className="container">
+        <div className="page-intro">
+          <h1>Campus events</h1>
+          <p className="page-lead">
+            Browse upcoming sessions from student clubs and reserve a seat before capacity fills.
+          </p>
+        </div>
+
         <FilterBar
           search={search}
           category={category}
@@ -223,16 +309,48 @@ const Home = () => {
         {error && <div className="banner-error">{error}</div>}
 
         {loading ? (
-          <div className="empty-state">Loading events...</div>
+          <section className="poster-grid" aria-label="Loading events">
+            <EventSkeleton />
+            <EventSkeleton />
+            <EventSkeleton />
+            <EventSkeleton />
+          </section>
         ) : events.length === 0 ? (
-          <div className="empty-state">
-            No events found.
-            {user && (user.role === "organizer" || user.role === "admin")
-              ? " Create one to get started."
-              : " Try adjusting your filters."}
+          <div className="empty-state-panel">
+            <h2>{hasFilters ? "No matching events" : "No events published yet"}</h2>
+            <p>
+              {hasFilters
+                ? "Try clearing your search or choosing another category."
+                : canCreate
+                  ? "Publish your club's first event to start collecting registrations."
+                  : "Check back soon as clubs post upcoming sessions."}
+            </p>
+            {hasFilters ? (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => {
+                  setSearch("");
+                  setCategory("all");
+                  setStatus("all");
+                }}
+              >
+                Clear filters
+              </button>
+            ) : (
+              canCreate && (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => setShowCreate(true)}
+                >
+                  New event
+                </button>
+              )
+            )}
           </div>
         ) : (
-          <section className="events-grid">
+          <section className="poster-grid board-reveal">
             {events.map((event) => (
               <EventCard
                 key={event._id}
@@ -241,7 +359,7 @@ const Home = () => {
                 onRegister={setSelectedEvent}
                 onViewAttendees={handleViewAttendees}
                 onEdit={setEditingEvent}
-                onDelete={handleDelete}
+                onDelete={setDeletingEvent}
               />
             ))}
           </section>
@@ -298,41 +416,26 @@ const Home = () => {
       )}
 
       {attendeesEvent && (
-        <div className="modal-backdrop" onClick={() => setAttendeesEvent(null)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <div>
-                <h2>Attendees</h2>
-                <p className="modal-sub">{attendeesEvent.title}</p>
-              </div>
-              <button
-                className="icon-btn"
-                aria-label="Close modal"
-                onClick={() => setAttendeesEvent(null)}
-              >
-                <X size={18} />
-              </button>
-            </div>
-            {loadingAttendees ? (
-              <p className="empty-state">Loading attendees...</p>
-            ) : attendees.length === 0 ? (
-              <p className="empty-state">No registrations yet.</p>
-            ) : (
-              <div className="attendees-list">
-                {attendees.map((person) => (
-                  <div key={person._id} className="attendee-row">
-                    <div>
-                      <strong>{person.studentName}</strong>
-                      <span>{person.email}</span>
-                    </div>
-                    <span className="dept-tag">{person.department}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
+        <AttendeesModal
+          event={attendeesEvent}
+          attendees={attendees}
+          loading={loadingAttendees}
+          onClose={() => setAttendeesEvent(null)}
+        />
       )}
+
+      {deletingEvent && (
+        <ConfirmModal
+          title="Delete event"
+          message={`Remove "${deletingEvent.title}" and all of its registrations? This cannot be undone.`}
+          confirmLabel="Delete event"
+          busy={deletingBusy}
+          onConfirm={handleConfirmDelete}
+          onCancel={() => setDeletingEvent(null)}
+        />
+      )}
+
+      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
 };

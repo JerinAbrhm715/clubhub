@@ -18,35 +18,28 @@ const Navbar = ({
     <header className="navbar">
       <div className="navbar-inner">
         <div className="brand">
-          <div className="brand-icon">
-            <CalendarDays size={20} />
+          <div className="brand-icon" aria-hidden="true">
+            <CalendarDays size={19} strokeWidth={2.2} />
           </div>
-          <div>
-            <h1>ClubHub</h1>
-            <p className="brand-sub">Campus Event & Registration Manager</p>
+          <div className="brand-copy">
+            <span className="brand-name">ClubHub</span>
+            <span className="brand-summary">
+              {totalCount} {totalCount === 1 ? "event" : "events"}, {openCount} open
+            </span>
           </div>
         </div>
 
         <div className="navbar-actions">
-          <div className="stat-pills">
-            <span className="stat-pill">
-              <strong>{totalCount}</strong> Total
-            </span>
-            <span className="stat-pill open">
-              <strong>{openCount}</strong> Open
-            </span>
-          </div>
-
           {isAdmin && (
-            <button className="btn btn-ghost" onClick={onOpenAdminUsers}>
-              <Users size={16} />
+            <button className="btn btn-ghost btn-sm" onClick={onOpenAdminUsers}>
+              <Users size={15} />
               Users
             </button>
           )}
 
           {canCreate && (
-            <button className="btn btn-primary" onClick={onOpenCreate}>
-              <Plus size={16} />
+            <button className="btn btn-primary btn-sm" onClick={onOpenCreate}>
+              <Plus size={15} />
               New event
             </button>
           )}
@@ -73,8 +66,8 @@ const Navbar = ({
               </button>
             </div>
           ) : (
-            <button className="btn btn-ghost" onClick={onOpenAuth}>
-              <LogIn size={16} />
+            <button className="btn btn-primary btn-sm" onClick={onOpenAuth}>
+              <LogIn size={15} />
               Sign in
             </button>
           )}

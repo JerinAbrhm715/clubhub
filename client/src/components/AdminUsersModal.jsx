@@ -131,9 +131,11 @@ const AdminUsersModal = ({ onClose, onUnauthorized }) => {
                       {person.role}
                     </span>
                   </strong>
-                  <span>
-                    {person.email}
-                    {person.department ? ` · ${person.department}` : ""}
+                  <span className="user-row-sub">
+                    <span>{person.email}</span>
+                    {person.department && (
+                      <span className="dept-tag">{person.department}</span>
+                    )}
                   </span>
                 </div>
 
