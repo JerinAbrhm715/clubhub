@@ -286,3 +286,93 @@ export const getEventRegistrations = async (req, res, next) => {
     next(error);
   }
 };
+
+export const cancelRegistration = async (req, res, next) => {
+  try {
+    const { id: eventId, registrationId } = req.params;
+
+    const event = await Event.findById(eventId);
+    if (!event) {
+      res.status(404);
+      throw new Error("Event not found");
+    }
+
+    const registration = await Registration.findById(registrationId);
+    if (!registration || registration.eventId.toString() !== event._id.toString()) {
+      res.status(404);
+      throw new Error("Registration not found");
+    }
+
+    const isOwnerOrAdmin = canManageEvent(event, req.user);
+    const isSelf =
+      req.user.email &&
+      registration.email.toLowerCase() === req.user.email.toLowerCase();
+
+    if (!isOwnerOrAdmin && !isSelf) {
+      res.status(403);
+      throw new Error("You do not have permission to cancel this registration");
+    }
+
+    if (!isOwnerOrAdmin && event.status === "completed") {
+      res.status(400);
+      throw new Error("Cannot cancel registration for a completed event");
+    }
+
+    const deleted = await Registration.findOneAndDelete({
+      _id: registration._id,
+      eventId: event._id,
+    });
+    if (!deleted) {
+      res.status(404);
+      throw new Error("Registration not found");
+    }
+
+    let updatedEvent = await Event.findOneAndUpdate(
+      { _id: event._id, registeredCount: { $gt: 0 } },
+      { $inc: { registeredCount: -1 } },
+      { new: true }
+    );
+
+    if (
+      updatedEvent &&
+      updatedEvent.status === "full" &&
+      updatedEvent.registeredCount < updatedEvent.maxSeats
+    ) {
+      updatedEvent.status = "open";
+      updatedEvent = await updatedEvent.save();
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "Registration cancelled",
+      data: {
+        registrationId: deleted._id,
+        event: updatedEvent || event,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getMyRegistrations = async (req, res, next) => {
+  try {
+    const email = req.user.email.toLowerCase();
+    const registrations = await Registration.find({ email })
+      .populate(
+        "eventId",
+        "title clubName category date venue status maxSeats registeredCount"
+      )
+      .sort({ createdAt: -1 });
+
+    const valid = registrations.filter((reg) => Boolean(reg.eventId));
+
+    res.status(200).json({
+      success: true,
+      count: valid.length,
+      data: valid,
+    });
+  } catch (error) {
+    next(error);
+  }
+};

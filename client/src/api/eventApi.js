@@ -42,3 +42,6 @@ export const updateEvent = (id, data) => api.patch(`/events/${id}`, data);
 export const deleteEvent = (id) => api.delete(`/events/${id}`);
 export const registerForEvent = (id, data) => api.post(`/events/${id}/register`, data);
 export const fetchRegistrations = (id) => api.get(`/events/${id}/registrations`);
+export const cancelRegistration = (eventId, registrationId) =>
+  api.delete(`/events/${eventId}/registrations/${registrationId}`);
+export const fetchMyRegistrations = () => api.get("/auth/my-registrations");

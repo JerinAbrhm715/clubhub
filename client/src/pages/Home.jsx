@@ -6,6 +6,7 @@ import {
   deleteEvent,
   registerForEvent,
   fetchRegistrations,
+  cancelRegistration,
   loginUser,
   registerUser,
   fetchCurrentUser,
@@ -22,6 +23,7 @@ import AuthModal from "../components/AuthModal";
 import UpgradeRoleModal from "../components/UpgradeRoleModal";
 import AdminUsersModal from "../components/AdminUsersModal";
 import AttendeesModal from "../components/AttendeesModal";
+import MyRegistrationsModal from "../components/MyRegistrationsModal";
 import ConfirmModal from "../components/ConfirmModal";
 import ToastContainer from "../components/ToastContainer";
 
@@ -54,6 +56,7 @@ const Home = () => {
   const [authNotice, setAuthNotice] = useState("");
   const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
   const [adminUsersOpen, setAdminUsersOpen] = useState(false);
+  const [myRegsOpen, setMyRegsOpen] = useState(false);
   const [events, setEvents] = useState([]);
   const [summary, setSummary] = useState({ total: 0, open: 0 });
   const [loading, setLoading] = useState(true);
@@ -149,6 +152,7 @@ const Home = () => {
     setAttendeesEvent(null);
     setUpgradeModalOpen(false);
     setAdminUsersOpen(false);
+    setMyRegsOpen(false);
     setAuthNotice(message);
     setAuthModalOpen(true);
   }, []);
@@ -193,6 +197,7 @@ const Home = () => {
     setAttendeesEvent(null);
     setUpgradeModalOpen(false);
     setAdminUsersOpen(false);
+    setMyRegsOpen(false);
     pushToast("Signed out.");
   };
 
@@ -270,6 +275,26 @@ const Home = () => {
     }
   };
 
+  const handleRemoveAttendee = async (eventId, registrationId) => {
+    try {
+      await cancelRegistration(eventId, registrationId);
+      setAttendees((prev) => prev.filter((p) => p._id !== registrationId));
+      await loadEvents();
+      pushToast("Attendee removed and seat released.");
+    } catch (err) {
+      if (err.response?.status === 401) {
+        requireReauth("Your session expired. Sign in again to remove attendees.");
+        return;
+      }
+      throw err;
+    }
+  };
+
+  const handleMyRegistrationCancelled = async (eventTitle) => {
+    await loadEvents();
+    pushToast(`Cancelled your seat for "${eventTitle}".`);
+  };
+
   const hasFilters = Boolean(search.trim()) || category !== "all" || status !== "all";
   const canCreate = user && (user.role === "organizer" || user.role === "admin");
 
@@ -286,6 +311,7 @@ const Home = () => {
         }}
         onOpenUpgrade={() => setUpgradeModalOpen(true)}
         onOpenAdminUsers={() => setAdminUsersOpen(true)}
+        onOpenMyRegistrations={() => setMyRegsOpen(true)}
         onLogout={handleLogout}
       />
 
@@ -420,7 +446,16 @@ const Home = () => {
           event={attendeesEvent}
           attendees={attendees}
           loading={loadingAttendees}
+          onRemoveAttendee={handleRemoveAttendee}
           onClose={() => setAttendeesEvent(null)}
+        />
+      )}
+
+      {myRegsOpen && (
+        <MyRegistrationsModal
+          onClose={() => setMyRegsOpen(false)}
+          onCancelled={handleMyRegistrationCancelled}
+          onUnauthorized={requireReauth}
         />
       )}
 

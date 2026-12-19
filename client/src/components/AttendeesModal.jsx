@@ -1,19 +1,42 @@
-import { useEffect } from "react";
-import { X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { X, Trash2 } from "lucide-react";
 
-const AttendeesModal = ({ event, attendees, loading, onClose }) => {
+const AttendeesModal = ({
+  event,
+  attendees,
+  loading,
+  onRemoveAttendee,
+  onClose,
+}) => {
+  const [confirmId, setConfirmId] = useState(null);
+  const [removingId, setRemovingId] = useState(null);
+  const [error, setError] = useState("");
+
   useEffect(() => {
     const handleKeyDown = (e) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape" && !removingId) onClose();
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
+  }, [removingId, onClose]);
 
   if (!event) return null;
 
+  const handleConfirmRemove = async (registrationId) => {
+    setError("");
+    setRemovingId(registrationId);
+    try {
+      await onRemoveAttendee(event._id, registrationId);
+      setConfirmId(null);
+    } catch (err) {
+      setError(err.response?.data?.message || "Could not remove attendee.");
+    } finally {
+      setRemovingId(null);
+    }
+  };
+
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop" onClick={() => !removingId && onClose()}>
       <div
         className="modal modal-wide"
         role="dialog"
@@ -33,10 +56,13 @@ const AttendeesModal = ({ event, attendees, loading, onClose }) => {
             className="icon-btn"
             aria-label="Close modal"
             onClick={onClose}
+            disabled={Boolean(removingId)}
           >
             <X size={18} />
           </button>
         </div>
+
+        {error && <div className="form-error modal-inline-error">{error}</div>}
 
         {loading ? (
           <p className="empty-state">Loading attendees...</p>
@@ -44,15 +70,58 @@ const AttendeesModal = ({ event, attendees, loading, onClose }) => {
           <p className="empty-state">No registrations yet.</p>
         ) : (
           <div className="attendees-list">
-            {attendees.map((person) => (
-              <div key={person._id} className="attendee-row">
-                <div>
-                  <strong>{person.studentName}</strong>
-                  <span>{person.email}</span>
+            {attendees.map((person) => {
+              const isConfirming = confirmId === person._id;
+              const isRemoving = removingId === person._id;
+
+              return (
+                <div key={person._id} className="attendee-row">
+                  <div className="attendee-info">
+                    <strong>{person.studentName}</strong>
+                    <span className="user-row-sub">
+                      <span>{person.email}</span>
+                      <span className="dept-tag">{person.department}</span>
+                    </span>
+                  </div>
+
+                  {onRemoveAttendee && (
+                    <div className="attendee-actions">
+                      {isConfirming ? (
+                        <div className="inline-confirm">
+                          <button
+                            type="button"
+                            className="btn btn-danger btn-sm"
+                            disabled={isRemoving}
+                            onClick={() => handleConfirmRemove(person._id)}
+                          >
+                            {isRemoving ? "Removing..." : "Confirm"}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            disabled={isRemoving}
+                            onClick={() => setConfirmId(null)}
+                          >
+                            Keep
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="btn btn-danger-ghost btn-sm icon-btn-sm"
+                          title={`Remove ${person.studentName}`}
+                          aria-label={`Remove ${person.studentName}`}
+                          disabled={Boolean(removingId)}
+                          onClick={() => setConfirmId(person._id)}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
-                <span className="dept-tag">{person.department}</span>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
