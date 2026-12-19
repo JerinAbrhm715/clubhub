@@ -365,9 +365,33 @@ body {
   background: rgba(239, 68, 68, 0.12);
 }
 
-.icon-only {
+.card-icon-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin-left: auto;
+}
+
+.icon-btn-sm {
   padding: 7px 9px;
+}
+
+.field-hint {
+  font-size: 0.74rem;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+.btn:focus-visible,
+.pill-btn:focus-visible,
+.icon-btn:focus-visible,
+.search-box input:focus-visible,
+.status-select:focus-visible,
+.modal-form input:focus-visible,
+.modal-form select:focus-visible,
+.modal-form textarea:focus-visible {
+  outline: 2px solid var(--accent-hover);
+  outline-offset: 2px;
 }
 
 .modal-backdrop {

@@ -74,6 +74,89 @@ export const createEvent = async (req, res, next) => {
   }
 };
 
+export const updateEvent = async (req, res, next) => {
+  try {
+    const event = await Event.findById(req.params.id);
+    if (!event) {
+      res.status(404);
+      throw new Error("Event not found");
+    }
+
+    const { title, clubName, category, description, date, venue, maxSeats, status } = req.body;
+    const validStatuses = ["open", "full", "completed"];
+
+    let nextMaxSeats = event.maxSeats;
+    if (maxSeats !== undefined) {
+      const parsedSeats = Number(maxSeats);
+      if (!Number.isInteger(parsedSeats) || parsedSeats < 1) {
+        res.status(400);
+        throw new Error("Max seats must be a whole number of at least 1");
+      }
+      if (parsedSeats < event.registeredCount) {
+        res.status(400);
+        throw new Error(
+          `Max seats cannot be less than current registrations (${event.registeredCount})`
+        );
+      }
+      nextMaxSeats = parsedSeats;
+    }
+
+    const isStatusChange = status !== undefined && status !== event.status;
+    let nextStatus = event.status;
+
+    if (isStatusChange) {
+      if (!validStatuses.includes(status)) {
+        res.status(400);
+        throw new Error("Status must be open, full, or completed");
+      }
+      if (status === "open" && event.registeredCount >= nextMaxSeats) {
+        res.status(400);
+        throw new Error("Increase max seats before reopening a full event");
+      }
+      if (status === "full" && event.registeredCount < nextMaxSeats) {
+        res.status(400);
+        throw new Error("Status updates to full automatically when all seats are filled");
+      }
+      nextStatus = status;
+    } else if (event.status !== "completed") {
+      nextStatus = event.registeredCount >= nextMaxSeats ? "full" : "open";
+    }
+
+    if (date !== undefined) {
+      const eventDate = new Date(date);
+      if (Number.isNaN(eventDate.getTime())) {
+        res.status(400);
+        throw new Error("Event date must be a valid date");
+      }
+
+      const existingDateKey = event.date.toISOString().slice(0, 10);
+      const nextDateKey = eventDate.toISOString().slice(0, 10);
+      if (nextDateKey !== existingDateKey && nextStatus !== "completed") {
+        const today = new Date();
+        today.setUTCHours(0, 0, 0, 0);
+        if (eventDate < today) {
+          res.status(400);
+          throw new Error("Event date cannot be in the past");
+        }
+      }
+      event.date = eventDate;
+    }
+
+    if (title !== undefined) event.title = title;
+    if (clubName !== undefined) event.clubName = clubName;
+    if (category !== undefined) event.category = category;
+    if (description !== undefined) event.description = description;
+    if (venue !== undefined) event.venue = venue;
+    event.maxSeats = nextMaxSeats;
+    event.status = nextStatus;
+
+    const updatedEvent = await event.save();
+    res.status(200).json({ success: true, data: updatedEvent });
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const deleteEvent = async (req, res, next) => {
   try {
     const event = await Event.findByIdAndDelete(req.params.id);

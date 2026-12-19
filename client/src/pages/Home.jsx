@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 import {
   fetchEvents,
   createEvent,
+  updateEvent,
   deleteEvent,
   registerForEvent,
   fetchRegistrations,
@@ -10,7 +11,7 @@ import {
 import Navbar from "../components/Navbar";
 import FilterBar from "../components/FilterBar";
 import EventCard from "../components/EventCard";
-import CreateEventModal from "../components/CreateEventModal";
+import EventFormModal from "../components/EventFormModal";
 import RegisterModal from "../components/RegisterModal";
 
 const Home = () => {
@@ -21,6 +22,7 @@ const Home = () => {
   const [category, setCategory] = useState("all");
   const [status, setStatus] = useState("all");
   const [showCreate, setShowCreate] = useState(false);
+  const [editingEvent, setEditingEvent] = useState(null);
   const [selectedEvent, setSelectedEvent] = useState(null);
   const [attendeesEvent, setAttendeesEvent] = useState(null);
   const [attendees, setAttendees] = useState([]);
@@ -46,6 +48,11 @@ const Home = () => {
 
   const handleCreate = async (payload) => {
     await createEvent(payload);
+    await loadEvents();
+  };
+
+  const handleUpdate = async (payload) => {
+    await updateEvent(editingEvent._id, payload);
     await loadEvents();
   };
 
@@ -107,6 +114,7 @@ const Home = () => {
                 event={event}
                 onRegister={setSelectedEvent}
                 onViewAttendees={handleViewAttendees}
+                onEdit={setEditingEvent}
                 onDelete={handleDelete}
               />
             ))}
@@ -114,11 +122,18 @@ const Home = () => {
         )}
       </main>
 
-      <CreateEventModal
-        isOpen={showCreate}
-        onClose={() => setShowCreate(false)}
-        onSubmit={handleCreate}
-      />
+      {(showCreate || editingEvent) && (
+        <EventFormModal
+          key={editingEvent?._id || "create"}
+          isOpen
+          event={editingEvent}
+          onClose={() => {
+            setShowCreate(false);
+            setEditingEvent(null);
+          }}
+          onSubmit={editingEvent ? handleUpdate : handleCreate}
+        />
+      )}
 
       <RegisterModal
         event={selectedEvent}
