@@ -147,13 +147,25 @@ To grant admin access for managing all events and users, update the target user'
 
 ---
 
-## Screenshots / Demonstration
+## Screenshots
 
-*(Add screenshots or a short GIF to a `screenshots/` folder before submitting.)*
+### Dashboard (Admin View)
+![ClubHub Admin Dashboard](./screenshots/dashboard-admin.png)
 
-- **Dashboard:** `![ClubHub Dashboard](./screenshots/dashboard.png)`
-- **Create / Edit Event Modal:** `![Event Form](./screenshots/event-form.png)`
-- **Attendees (Search & CSV Export):** `![Attendees Modal](./screenshots/attendees.png)`
+### Event Registration
+![Register Modal](./screenshots/register-modal.png)
+
+### My Registrations (Self-Cancel)
+![My Registrations Modal](./screenshots/my-registrations.png)
+
+### Attendees (Search & CSV Export)
+![Attendees Modal](./screenshots/attendees-modal.png)
+
+### Manage Users (Admin Role Control)
+![Manage Users Modal](./screenshots/manage-users.png)
+
+### Delete Event Confirmation
+![Delete Confirmation Modal](./screenshots/delete-confirm.png)
 
 ---
 
